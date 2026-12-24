@@ -2821,10 +2821,10 @@ function SelectedFileRow({
 }
 
 function ProductImageThumbnail({ product }: { product: ProductResponse }) {
-  const [failed, setFailed] = useState(false);
-  const src = product.imagePath && !failed ? getApiAssetUrl(product.imagePath) : "";
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const src = getApiAssetUrl(product.imagePath);
 
-  if (!src) {
+  if (!src || src === failedSrc) {
     return (
       <div className="flex h-12 w-12 items-center justify-center rounded-md border border-border bg-surface text-muted-foreground">
         <ImageIcon className="h-5 w-5" />
@@ -2837,7 +2837,7 @@ function ProductImageThumbnail({ product }: { product: ProductResponse }) {
       src={src}
       alt={product.itemDescription || "Product image"}
       className="h-12 w-12 rounded-md border border-border object-cover"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }

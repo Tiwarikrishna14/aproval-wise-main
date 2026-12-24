@@ -122,6 +122,7 @@ function buildApiUrl(path: string) {
 }
 
 export function getApiAssetUrl(path?: string | null) {
+  path = path?.trim();
   if (!path) return "";
 
   if (/^(https?:)?\/\//i.test(path) || path.startsWith("data:") || path.startsWith("blob:")) {
