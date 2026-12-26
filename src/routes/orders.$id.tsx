@@ -192,7 +192,6 @@ function OrderDetail() {
                     : order.location
                 }
               />
-              <Meta k="Priority" v={order.priority} />
               <Meta k="Expected" v={formatDate(order.expectedDeliveryDate)} />
               <Meta k="Total" v={formatMoney(order.totalAmount)} />
               <Meta k="Version" v={order.version} />
@@ -231,8 +230,7 @@ function OrderDetail() {
             </div>
 
             <TabsContent value="summary" className="p-6">
-              <div className="grid gap-5 sm:grid-cols-2">
-                <SummaryBlock title="Notes" value={order.notes} />
+              <div className="grid gap-5">
                 <SummaryBlock title="Remarks" value={order.remarks} />
               </div>
               <OrderLocationDetails order={order} />
@@ -522,15 +520,9 @@ function supplierActionsForStatus(status: string): SupplierActionRequest["action
 }
 
 function isApprovalClosedStatus(status: string) {
-  return [
-    "APPROVED",
-    "SUBMITTED",
-    "REJECTED",
-    "PENDING",
-    "CONFIRMED",
-    "DELIVERED",
-    "ABANDONED",
-  ].includes(status);
+  return ["APPROVED", "SUBMITTED", "REJECTED", "PENDING", "CONFIRMED", "DELIVERED"].includes(
+    status,
+  );
 }
 
 function needsExpectedDeliveryDate(action?: SupplierActionRequest["action"]) {

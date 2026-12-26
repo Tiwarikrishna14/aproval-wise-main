@@ -18,8 +18,7 @@ export type DashboardOrderStatus =
   | "REJECTED"
   | "PENDING"
   | "CONFIRMED"
-  | "DELIVERED"
-  | "ABANDONED";
+  | "DELIVERED";
 
 export interface DashboardScope {
   organizationId: string | null;

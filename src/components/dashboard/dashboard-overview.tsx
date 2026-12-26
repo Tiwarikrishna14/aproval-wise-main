@@ -13,11 +13,9 @@ export function DashboardOverview({ dashboard }: { dashboard: DashboardResponse 
     ...(canViewDashboardLevel(dashboard, "branch")
       ? [{ label: "Active Branches", value: overview.activeBranchCount, icon: GitBranch }]
       : []),
-    ...(canViewDashboardLevel(dashboard, "customer")
+    ...(canViewDashboardLevel(dashboard, "branch")
       ? [
-          ...(canViewDashboardLevel(dashboard, "branch")
-            ? [{ label: "Business Customers", value: overview.businessCustomerCount, icon: Users }]
-            : []),
+          { label: "Business Customers", value: overview.businessCustomerCount, icon: Users },
           {
             label: "Active Dealing Customers",
             value: overview.activeDealingCustomers,

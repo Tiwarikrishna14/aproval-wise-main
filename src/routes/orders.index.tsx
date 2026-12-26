@@ -137,22 +137,21 @@ function OrdersPage() {
                 <th className="px-4 py-3 text-left font-medium">Created</th>
                 <th className="px-4 py-3 text-right font-medium">Products</th>
                 <th className="px-4 py-3 text-right font-medium">Amount</th>
-                <th className="px-4 py-3 text-left font-medium">Priority</th>
                 <th className="px-4 py-3 text-left font-medium">Status</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
               {ordersQuery.isLoading ? (
-                <TableLoadingRows columns={9} />
+                <TableLoadingRows columns={8} />
               ) : ordersQuery.isError ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-destructive">
+                  <td colSpan={8} className="px-4 py-10 text-center text-destructive">
                     Failed to load orders: {ordersQuery.error.message}
                   </td>
                 </tr>
               ) : orders.length === 0 ? (
-                <TableMessageRow columns={9} message="No orders returned  ." />
+                <TableMessageRow columns={8} message="No orders returned  ." />
               ) : (
                 orders.map((order) => <OrderRow key={order.id} order={order} />)
               )}
@@ -240,7 +239,6 @@ function OrderRow({ order }: { order: OrderResponse }) {
       <td className="px-4 py-3 text-right tabular-nums font-medium">
         {formatMoney(order.totalAmount)}
       </td>
-      <td className="px-4 py-3 text-muted-foreground">{order.priority || "-"}</td>
       <td className="px-4 py-3">
         {order.status ? <StatusBadge status={formatStatus(order.status)} /> : "-"}
       </td>

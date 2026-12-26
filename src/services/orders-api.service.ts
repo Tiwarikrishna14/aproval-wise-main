@@ -12,7 +12,6 @@ export type OrderStatus =
   | "PENDING"
   | "CONFIRMED"
   | "DELIVERED"
-  | "ABANDONED"
   | string;
 
 export type OrderItemResponse = {
@@ -162,7 +161,6 @@ export const orderStatuses = [
   "PENDING",
   "CONFIRMED",
   "DELIVERED",
-  "ABANDONED",
 ];
 
 export const editableOrderStatuses = ["DRAFT", "CREATED", "CHANGES_REQUESTED"];

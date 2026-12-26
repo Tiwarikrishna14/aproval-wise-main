@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2, X } from "lucide-react";
+import { ProductPicker } from "@/components/orders/product-picker";
 
 import {
   AlertDialog,
@@ -20,8 +21,6 @@ import { hasPermission, isBranchScopedUser } from "@/lib/permissions";
 import {
   businessCustomersApi,
   businessCustomerLocationsApi,
-  productRecords,
-  productsApi,
   usersApi,
   type ApproverUserResponse,
   type BusinessCustomerResponse,
@@ -37,6 +36,7 @@ import {
 } from "@/services/orders-api.service";
 
 type ProductRow = {
+  product?: ProductResponse;
   productId: number;
   quantity: number;
   unitPrice: number;
@@ -44,9 +44,7 @@ type ProductRow = {
 };
 
 type OrderFormState = {
-  notes: string;
   remarks: string;
-  priority: string;
   location: string;
   referenceNumber: string;
 };
@@ -60,8 +58,6 @@ type OrderFormProps = {
   onSubmit: (payload: OrderMutationRequest) => void;
   onCancel?: () => void;
 };
-
-const priorities = ["", "LOW", "MEDIUM", "HIGH", "URGENT"];
 
 function initialProductRows(order?: OrderResponse | null): ProductRow[] {
   return orderItems(order)
@@ -97,15 +93,6 @@ function approverFromOrder(approver: OrderApproverResponse): ApproverUserRespons
 
 function approverLabel(approver: ApproverUserResponse) {
   return approver.name || approver.email || approver.userId;
-}
-
-function productLabel(product: ProductResponse) {
-  return [
-    product.itemDescription || product.navItemCode || `Product ${product.id}`,
-    product.navItemCode ? `(${product.navItemCode})` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
 }
 
 function formatMoney(value: number) {
@@ -157,16 +144,13 @@ export function OrderForm({
     initialOrder?.businessCustomerCode || authCustomerSellCode,
   );
   const [form, setForm] = useState<OrderFormState>({
-    notes: initialOrder?.notes ?? "",
     remarks: initialOrder?.remarks ?? "",
-    priority: initialOrder?.priority ?? "MEDIUM",
     location: initialOrder?.location ?? "",
     referenceNumber: initialOrder?.referenceNumber ?? "",
   });
   const [productRows, setProductRows] = useState<ProductRow[]>(() =>
     initialProductRows(initialOrder),
   );
-  const [selectedProductId, setSelectedProductId] = useState("");
   const [approversByLevel, setApproversByLevel] = useState<Record<number, string[]>>(() =>
     initialApproversByLevel(initialOrder),
   );
@@ -266,20 +250,6 @@ export function OrderForm({
     setSelectedLocationId("");
   }, [customerSellCode, initialOrder?.businessCustomerCode]);
 
-  const productsQuery = useQuery({
-    queryKey: ["orders", "form", "products", customerSellCode],
-    queryFn: async () =>
-      (
-        await productsApi.list({
-          size: 100,
-          customerSellCode: customerSellCode || undefined,
-        })
-      ).data,
-    enabled: Boolean(customerSellCode),
-    retry: false,
-    staleTime: 60 * 1000,
-  });
-
   const approversQuery = useQuery({
     queryKey: ["orders", "form", "eligible-approvers", approverBusinessCustomerId],
     queryFn: async () => (await usersApi.approvers(approverBusinessCustomerId ?? "")).data,
@@ -321,21 +291,15 @@ export function OrderForm({
     staleTime: 60 * 1000,
   });
 
-  const products = productRecords(productsQuery.data);
   const savedLocations = Array.isArray(locationsQuery.data)
     ? locationsQuery.data
     : (locationsQuery.data?.content ?? []);
-  const productsById = new Map(products.map((product) => [product.id, product]));
   const eligibleApprovers = [...initialApprovers, ...(approversQuery.data ?? [])].filter(
     (approver, index, approvers) =>
       approver.userId &&
       approvers.findIndex((candidate) => candidate.userId === approver.userId) === index,
   );
   const approversById = new Map(eligibleApprovers.map((approver) => [approver.userId, approver]));
-  const availableProducts = products.filter(
-    (product) => !productRows.some((row) => row.productId === product.id),
-  );
-  const allProductsSelected = products.length > 0 && availableProducts.length === 0;
   const approvalPolicy = approvalPolicyQuery.data ?? null;
   const approvalLevels = approvalPolicy?.levels ?? [];
   const totalAmount = productRows.reduce(
@@ -347,20 +311,26 @@ export function OrderForm({
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function addProduct() {
-    const product = productsById.get(Number(selectedProductId));
-    if (!product) return;
-
-    setProductRows((current) => [
-      ...current,
-      {
-        productId: product.id,
-        quantity: 1,
-        unitPrice: Number(product.unitRate ?? 0),
-        remark: "",
-      },
-    ]);
-    setSelectedProductId("");
+  function toggleProduct(product: ProductResponse, checked: boolean) {
+    if (!checked) {
+      const index = productRows.findIndex((row) => row.productId === product.id);
+      if (index >= 0) removeProduct(index);
+      return;
+    }
+    setProductRows((current) =>
+      current.some((row) => row.productId === product.id)
+        ? current
+        : [
+            ...current,
+            {
+              productId: product.id,
+              product,
+              quantity: 1,
+              unitPrice: Number(product.unitRate ?? 0),
+              remark: "",
+            },
+          ],
+    );
   }
 
   function removeProduct(index: number) {
@@ -429,9 +399,7 @@ export function OrderForm({
     // }
 
     onSubmit({
-      notes: form.notes.trim(),
       remarks: form.remarks.trim(),
-      priority: form.priority.trim(),
       location: selectedLocationId ? undefined : form.location.trim(),
       businessCustomerLocationId: selectedLocationId || undefined,
       referenceNumber: form.referenceNumber.trim(),
@@ -487,27 +455,16 @@ export function OrderForm({
             placeholder="Optional reference"
           />
         </Field>
-        <Field label="Priority" id="order-priority">
-          <select
-            id="order-priority"
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-            value={form.priority}
-            onChange={(event) => updateField("priority", event.target.value)}
-          >
-            {priorities.map((priority) => (
-              <option key={priority} value={priority}>
-                {priority || "Select priority"}
-              </option>
-            ))}
-          </select>
-        </Field>
         {!assignedBusinessCustomerId && !authCustomerSellCode ? (
           <Field label="Product Customer Sell Code" id="order-customer-code">
             <select
               id="order-customer-code"
               className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
               value={customerSellCode}
-              onChange={(event) => setCustomerSellCode(event.target.value)}
+              onChange={(event) => {
+                setCustomerSellCode(event.target.value);
+                setProductRows([]);
+              }}
               disabled={customersQuery.isLoading}
             >
               <option value="">
@@ -522,14 +479,6 @@ export function OrderForm({
             </select>
           </Field>
         ) : null}
-        <Field label="Notes" id="order-notes" className="sm:col-span-2">
-          <textarea
-            id="order-notes"
-            className="input min-h-[80px]"
-            value={form.notes}
-            onChange={(event) => updateField("notes", event.target.value)}
-          />
-        </Field>
         <Field label="Remarks" id="order-remarks" className="sm:col-span-2">
           <textarea
             id="order-remarks"
@@ -541,46 +490,13 @@ export function OrderForm({
       </div>
 
       <section className="rounded-lg border border-border">
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-end">
-          <div className="flex-1 space-y-2">
-            <Label htmlFor="order-product">Products</Label>
-            <select
-              id="order-product"
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={selectedProductId}
-              onChange={(event) => setSelectedProductId(event.target.value)}
-              disabled={productsQuery.isLoading || !products.length || allProductsSelected}
-            >
-              <option value="">
-                {assignedCustomerQuery.isLoading
-                  ? "Loading..."
-                  : !customerSellCode
-                    ? "Customer code required"
-                    : productsQuery.isLoading
-                      ? "Loading products..."
-                      : allProductsSelected
-                        ? "All products selected"
-                        : products.length
-                          ? "Select product"
-                          : "No products available"}
-              </option>
-              {availableProducts.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {productLabel(product)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={addProduct}
-            disabled={!selectedProductId || allProductsSelected}
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add Product
-          </Button>
-        </div>
+        <ProductPicker
+          key={customerSellCode}
+          customerSellCode={customerSellCode}
+          selectedIds={productRows.map((row) => row.productId)}
+          onToggle={toggleProduct}
+          disabled={isSubmitting}
+        />
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -603,17 +519,23 @@ export function OrderForm({
                 </tr>
               ) : (
                 productRows.map((row, index) => {
-                  const product = productsById.get(row.productId);
+                  const product = row.product;
+                  const originalItem = orderItems(initialOrder).find(
+                    (item) => Number(item.productId) === row.productId,
+                  );
                   const total = Number(row.quantity || 0) * Number(row.unitPrice || 0);
 
                   return (
                     <tr key={`${row.productId}-${index}`} className="border-t border-border">
                       <td className="px-4 py-3">
                         <div className="font-medium">
-                          {product ? product.itemDescription : `Product ${row.productId}`}
+                          {product?.itemDescription ||
+                            originalItem?.productName ||
+                            originalItem?.itemDescription ||
+                            `Product ${row.productId}`}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {product?.navItemCode ?? row.productId}
+                          {product?.navItemCode ?? originalItem?.navItemCode ?? row.productId}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -807,7 +729,7 @@ export function OrderForm({
           <AlertDialogHeader>
             <AlertDialogTitle>Remove all products?</AlertDialogTitle>
             <AlertDialogDescription>
-              Removing the last product can move the order to abandoned based on backend rules.
+              This will remove the last product from the order.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

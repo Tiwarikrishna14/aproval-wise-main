@@ -45,18 +45,14 @@ function StockVerify() {
                 <th className="px-4 py-3 text-right font-medium">Approved Qty</th>
                 <th className="px-4 py-3 text-right font-medium">Shortage</th>
                 <th className="px-4 py-3 text-left font-medium">Status</th>
-                <th className="px-4 py-3 text-left font-medium">Notes</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <TableLoadingRows columns={9} />
+                <TableLoadingRows columns={8} />
               ) : items.length === 0 ? (
-                <TableMessageRow
-                  columns={9}
-                  message="No stock verification items returned  ."
-                />
+                <TableMessageRow columns={8} message="No stock verification items returned  ." />
               ) : (
                 items.map((item) => (
                   <tr key={item.id ?? item.sku} className="border-t border-border">
@@ -77,9 +73,6 @@ function StockVerify() {
                     </td>
                     <td className="px-4 py-3">
                       {item.status ? <StatusBadge status={item.status} /> : "-"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <input className="input h-8" placeholder="Add note" disabled />
                     </td>
                     <td className="px-4 py-3 text-right">
                       <Button size="sm" variant="ghost" disabled>

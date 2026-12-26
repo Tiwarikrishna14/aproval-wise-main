@@ -44,9 +44,6 @@ function StockRequestsPage() {
                 Status
               </Button>
               <Button variant="outline" size="sm" disabled>
-                Priority
-              </Button>
-              <Button variant="outline" size="sm" disabled>
                 Date
               </Button>
             </div>
@@ -59,7 +56,6 @@ function StockRequestsPage() {
                   <th className="px-4 py-3 text-left font-medium">Product</th>
                   <th className="px-4 py-3 text-right font-medium">Qty</th>
                   <th className="px-4 py-3 text-left font-medium">Required</th>
-                  <th className="px-4 py-3 text-left font-medium">Priority</th>
                   <th className="px-4 py-3 text-left font-medium">Status</th>
                   <th className="px-4 py-3 text-left font-medium">Current Approver</th>
                   <th className="px-4 py-3 text-left font-medium">Created</th>
@@ -68,9 +64,9 @@ function StockRequestsPage() {
               </thead>
               <tbody>
                 {isLoading ? (
-                  <TableLoadingRows columns={9} />
+                  <TableLoadingRows columns={8} />
                 ) : requests.length === 0 ? (
-                  <TableMessageRow columns={9} message="No stock requests returned  ." />
+                  <TableMessageRow columns={8} message="No stock requests returned  ." />
                 ) : (
                   requests.map((request) => (
                     <tr key={request.id} className="border-t border-border hover:bg-surface/50">
@@ -79,9 +75,6 @@ function StockRequestsPage() {
                       <td className="px-4 py-3 text-right tabular-nums">{request.qty ?? "-"}</td>
                       <td className="px-4 py-3 text-muted-foreground">
                         {request.requiredDate ?? "-"}
-                      </td>
-                      <td className="px-4 py-3">
-                        {request.priority ? <StatusBadge status={request.priority} /> : "-"}
                       </td>
                       <td className="px-4 py-3">
                         {request.status ? <StatusBadge status={request.status} /> : "-"}

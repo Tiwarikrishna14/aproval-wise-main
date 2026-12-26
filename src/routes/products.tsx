@@ -23,7 +23,6 @@ import {
 import { DataError, TableLoadingRows, TableMessageRow } from "@/components/data-state";
 
 import { PageHeader } from "@/components/page-parts";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -69,6 +68,7 @@ import { useAuth } from "@/lib/auth-context";
 import {
   hasPermission,
   isBranchScopedUser,
+  isCustomerAccountUser,
   isCustomerProductOnlyUser,
   isSuperAdmin,
 } from "@/lib/permissions";
@@ -122,7 +122,8 @@ function bulkUploadErrorMessage(error: unknown) {
     if (error.response.status === 401) return "Your session has expired. Please sign in again.";
     if (error.response.status === 403) return "You do not have permission to upload products.";
     if (error.response.status === 404) return "Upload job not found.";
-    if (error.response.status >= 500) return "A server error prevented the bulk upload from completing.";
+    if (error.response.status >= 500)
+      return "A server error prevented the bulk upload from completing.";
   }
 
   return error instanceof Error ? error.message : "Bulk upload failed.";
@@ -748,12 +749,15 @@ function ProductsPage() {
   const { user } = useAuth();
 
   const productOnlyCustomer = isCustomerProductOnlyUser(user);
+  const customerAccount =
+    user?.userType?.toUpperCase() === "CUSTOMER" || isCustomerAccountUser(user);
   const canView = productOnlyCustomer || hasPermission(user, "PRODUCT_VIEW");
   const canCreate = !productOnlyCustomer && hasPermission(user, "PRODUCT_CREATE");
   const isSa = isSuperAdmin(user);
   const branchScopedUser = isBranchScopedUser(user);
-  const canChooseBranch = !branchScopedUser && !productOnlyCustomer;
-  const canManageProductRows = !productOnlyCustomer;
+  const canChooseBranch = !branchScopedUser && !customerAccount;
+  const canManageProductRows = !customerAccount;
+  const canSelectProducts = canView;
   const canEditProducts =
     canManageProductRows && (isSa || canCreate || hasPermission(user, "PRODUCT_UPDATE"));
   const canDeleteProducts =
@@ -816,6 +820,9 @@ function ProductsPage() {
   const bulkUploadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [productPage, setProductPage] = useState(0);
   const [productPageSize, setProductPageSize] = useState(10);
+  const [productSearch, setProductSearch] = useState("");
+  const [productCategoryFilter, setProductCategoryFilter] = useState("");
+  const [productUomFilter, setProductUomFilter] = useState("");
   const [selectedProducts, setSelectedProducts] = useState<Record<string, ProductResponse>>({});
   const [isExportingProducts, setIsExportingProducts] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -947,7 +954,12 @@ function ProductsPage() {
     .filter((item) => item.code)
     .filter((item, index, array) => array.findIndex((x) => x.code === item.code) === index);
 
-  const assignedCustomerSellCode = !isSa && sellCodes.length === 1 ? sellCodes[0].code : "";
+  const assignedCustomerSellCode =
+    customerAccount && (user?.customerSellCode || user?.customerCode || user?.businessCustomerCode)
+      ? user.customerSellCode || user.customerCode || user.businessCustomerCode || ""
+      : !isSa && sellCodes.length === 1
+        ? sellCodes[0].code
+        : "";
   const canChooseScopedCustomerSellCode = !isSa && sellCodes.length > 1;
 
   const productFetchQuery = useQuery({
@@ -964,12 +976,26 @@ function ProductsPage() {
     retry: false,
     staleTime: 60 * 1000,
   });
-  const products = productRecords(productFetchQuery.data).filter(
+  const pageProducts = productRecords(productFetchQuery.data).filter(
     (product) => isSa || product.customerSellCode === customerSellCode,
   );
+  const categoryOptions = [
+    ...new Set(pageProducts.map((product) => product.category).filter(Boolean)),
+  ].sort();
+  const uomOptions = [
+    ...new Set(pageProducts.map((product) => product.uom).filter(Boolean)),
+  ].sort();
+  const searchText = productSearch.trim().toLowerCase();
+  const hasProductFilters = Boolean(searchText || productCategoryFilter || productUomFilter);
+  const products = pageProducts.filter(
+    (product) =>
+      (!searchText || (product.itemDescription ?? "").toLowerCase().includes(searchText)) &&
+      (!productCategoryFilter || product.category === productCategoryFilter) &&
+      (!productUomFilter || product.uom === productUomFilter),
+  );
   const pageResponse = productPageResponse(productFetchQuery.data);
-  const totalElements = pageResponse?.totalElements ?? products.length;
-  const totalPages = pageResponse?.totalPages ?? (products.length ? 1 : 0);
+  const totalElements = pageResponse?.totalElements ?? pageProducts.length;
+  const totalPages = pageResponse?.totalPages ?? (pageProducts.length ? 1 : 0);
   const selectedProductList = Object.values(selectedProducts);
   const selectedProductIds = selectedProductList
     .map((product) => product.id)
@@ -989,8 +1015,8 @@ function ProductsPage() {
   const pageEnd =
     totalElements === 0
       ? 0
-      : Math.min(productPage * productPageSize + products.length, totalElements);
-  const productTableColumnCount = canManageProductRows ? 10 : 8;
+      : Math.min(productPage * productPageSize + pageProducts.length, totalElements);
+  const productTableColumnCount = 5 + Number(canSelectProducts) + Number(canManageProductRows);
 
   useEffect(() => {
     if (!productImageFile) {
@@ -1100,9 +1126,10 @@ function ProductsPage() {
     if (typeof window === "undefined") return;
 
     try {
-      const stored = JSON.parse(window.sessionStorage.getItem(bulkUploadSessionKey) ?? "null") as
-        | { jobId?: string; customerSellCode?: string }
-        | null;
+      const stored = JSON.parse(window.sessionStorage.getItem(bulkUploadSessionKey) ?? "null") as {
+        jobId?: string;
+        customerSellCode?: string;
+      } | null;
 
       if (stored?.jobId) {
         if (isSa && stored.customerSellCode) setBulkCustomerSellCode(stored.customerSellCode);
@@ -1433,6 +1460,7 @@ function ProductsPage() {
   }
 
   function openEditProductDialog(product: ProductResponse) {
+    if (!canEditProducts) return;
     setEditingProduct(product);
     setEditProductForm({
       category: product.category ?? "",
@@ -1485,6 +1513,7 @@ function ProductsPage() {
   }
 
   function handleConfirmBulkDelete() {
+    if (!canDeleteProducts) return;
     setDeleteMessage(null);
 
     if (!selectedProductIds.length) {
@@ -1605,7 +1634,7 @@ function ProductsPage() {
     event.preventDefault();
     setEditProductMessage(null);
 
-    if (!editingProduct) return;
+    if (!canEditProducts || !editingProduct) return;
 
     const validationError = validateProductForm(editProductForm);
 
@@ -1733,7 +1762,7 @@ function ProductsPage() {
           FILTER SECTION
           ====================================================== */}
 
-      {!productOnlyCustomer ? (
+      {!customerAccount ? (
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="grid gap-4 md:grid-cols-3">
             {/* ==================================================
@@ -1882,7 +1911,7 @@ function ProductsPage() {
 
           <form className="space-y-4" onSubmit={handleBulkSubmit}>
             <div className="grid gap-4 lg:grid-cols-3">
-              <div className="space-y-2">
+              <div className="space-y-2" hidden={customerAccount}>
                 <Label htmlFor="bulk-customer-sell-code">Customer Sell Code</Label>
                 {isSa || canChooseScopedCustomerSellCode ? (
                   <select
@@ -1987,7 +2016,8 @@ function ProductsPage() {
                 </div>
                 <div className="flex flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                   <span>
-                    Processed {bulkUploadJob.processedProducts} of {bulkUploadJob.totalProducts} products
+                    Processed {bulkUploadJob.processedProducts} of {bulkUploadJob.totalProducts}{" "}
+                    products
                   </span>
                   <span>{formatEstimatedTime(bulkUploadJob.estimatedSecondsRemaining)}</span>
                 </div>
@@ -1998,10 +2028,14 @@ function ProductsPage() {
             <div className="flex justify-end">
               <Button
                 type="submit"
-                disabled={bulkUpload.isPending || Boolean(bulkUploadJob) || (!isSa && !customerSellCode)}
+                disabled={
+                  bulkUpload.isPending || Boolean(bulkUploadJob) || (!isSa && !customerSellCode)
+                }
               >
                 <Upload className="mr-1.5 h-4 w-4" />
-                {bulkUpload.isPending || bulkUploadJob ? "Upload in progress..." : "Upload Products"}
+                {bulkUpload.isPending || bulkUploadJob
+                  ? "Upload in progress..."
+                  : "Upload Products"}
               </Button>
             </div>
           </form>
@@ -2022,13 +2056,82 @@ function ProductsPage() {
         />
       ) : (
         <div className="rounded-xl border border-border bg-card">
+          <div className="space-y-3 border-b border-border p-4">
+            <p className="text-sm text-muted-foreground">Filter products on this page</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto] lg:items-end">
+              <div className="space-y-1.5">
+                <Label htmlFor="product-search">Search products</Label>
+                <Input
+                  id="product-search"
+                  placeholder="Search by product name"
+                  value={productSearch}
+                  onChange={(event) => setProductSearch(event.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="product-category-filter">Category</Label>
+                <select
+                  id="product-category-filter"
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={productCategoryFilter}
+                  onChange={(event) => setProductCategoryFilter(event.target.value)}
+                >
+                  <option value="">All categories</option>
+                  {[
+                    ...new Set([
+                      ...categoryOptions,
+                      ...(productCategoryFilter ? [productCategoryFilter] : []),
+                    ]),
+                  ]
+                    .sort()
+                    .map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="product-uom-filter">UOM</Label>
+                <select
+                  id="product-uom-filter"
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={productUomFilter}
+                  onChange={(event) => setProductUomFilter(event.target.value)}
+                >
+                  <option value="">All units</option>
+                  {[...new Set([...uomOptions, ...(productUomFilter ? [productUomFilter] : [])])]
+                    .sort()
+                    .map((uom) => (
+                      <option key={uom} value={uom}>
+                        {uom}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!productSearch && !productCategoryFilter && !productUomFilter}
+                onClick={() => {
+                  setProductSearch("");
+                  setProductCategoryFilter("");
+                  setProductUomFilter("");
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          </div>
           <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            {canManageProductRows ? (
+            {canSelectProducts ? (
               <>
                 <div className="text-sm text-muted-foreground">
                   {selectedProductList.length
                     ? `${selectedProductList.length} selected`
-                    : "Select products to export or delete"}
+                    : canDeleteProducts
+                      ? "Select products to export or delete"
+                      : "Select products to export"}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -2052,29 +2155,31 @@ function ProductsPage() {
                     <Download className="mr-1.5 h-4 w-4" />
                     {isExportingProducts ? "Exporting..." : "Export Excel"}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    disabled={
-                      !canDeleteProducts ||
-                      !selectedProductIds.length ||
-                      bulkDeleteProducts.isPending ||
-                      isExportingProducts
-                    }
-                    onClick={() => {
-                      setDeleteMessage(null);
-                      setDeleteConfirmOpen(true);
-                    }}
-                  >
-                    <Trash2 className="mr-1.5 h-4 w-4" />
-                    Delete Selected
-                  </Button>
+                  {canManageProductRows ? (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={
+                        !canDeleteProducts ||
+                        !selectedProductIds.length ||
+                        bulkDeleteProducts.isPending ||
+                        isExportingProducts
+                      }
+                      onClick={() => {
+                        setDeleteMessage(null);
+                        setDeleteConfirmOpen(true);
+                      }}
+                    >
+                      <Trash2 className="mr-1.5 h-4 w-4" />
+                      Delete Selected
+                    </Button>
+                  ) : null}
                 </div>
               </>
             ) : (
               <div className="text-sm text-muted-foreground">
-                Viewing products assigned to your customer code.
+                Viewing products assigned to your account.
               </div>
             )}
           </div>
@@ -2083,7 +2188,7 @@ function ProductsPage() {
             <table className="w-full text-sm">
               <thead className="bg-surface text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
-                  {canManageProductRows ? (
+                  {canSelectProducts ? (
                     <th className="w-12 px-4 py-3 text-left font-medium">
                       <Checkbox
                         aria-label="Select all products on this page"
@@ -2096,12 +2201,9 @@ function ProductsPage() {
                   {[
                     "Image",
                     "Product",
-                    "NAV Item Code",
                     "Category",
                     "UOM",
                     "Unit Rate",
-                    "Customer Sell Code",
-                    "Status",
                     ...(canManageProductRows ? [""] : []),
                   ].map((header) => (
                     <th key={header} className="px-4 py-3 text-left font-medium">
@@ -2118,10 +2220,10 @@ function ProductsPage() {
                   <TableMessageRow
                     columns={productTableColumnCount}
                     message={
-                      productOnlyCustomer
+                      customerAccount
                         ? customersQuery.isLoading
                           ? "Loading assigned products..."
-                          : "No assigned customer code found for your account."
+                          : "No products are assigned to your account."
                         : "Please select a Customer Sell Code."
                     }
                   />
@@ -2129,9 +2231,11 @@ function ProductsPage() {
                   <TableMessageRow
                     columns={productTableColumnCount}
                     message={
-                      productOnlyCustomer
-                        ? "No products found for your account."
-                        : "No products found for the selected Customer Sell Code."
+                      hasProductFilters
+                        ? "No products on this page match your filters."
+                        : customerAccount
+                          ? "No products found for your account."
+                          : "No products found for the selected Customer Sell Code."
                     }
                   />
                 ) : (
@@ -2140,7 +2244,7 @@ function ProductsPage() {
 
                     return (
                       <tr key={selectionKey} className="border-t border-border hover:bg-surface/50">
-                        {canManageProductRows ? (
+                        {canSelectProducts ? (
                           <td className="px-4 py-3">
                             <Checkbox
                               aria-label={`Select ${product.itemDescription || product.navItemCode}`}
@@ -2158,21 +2262,11 @@ function ProductsPage() {
 
                         <td className="px-4 py-3 font-medium">{product.itemDescription}</td>
 
-                        <td className="px-4 py-3 text-muted-foreground">{product.navItemCode}</td>
-
                         <td className="px-4 py-3">{product.category ?? "-"}</td>
 
                         <td className="px-4 py-3">{product.uom ?? "-"}</td>
 
                         <td className="px-4 py-3 tabular-nums">{formatMoney(product.unitRate)}</td>
-
-                        <td className="px-4 py-3 text-muted-foreground">
-                          {product.customerSellCode ?? "-"}
-                        </td>
-
-                        <td className="px-4 py-3">
-                          {product.status ? <StatusBadge status={product.status} /> : "-"}
-                        </td>
 
                         {canManageProductRows ? (
                           <td className="px-4 py-3 text-right">
@@ -2198,9 +2292,11 @@ function ProductsPage() {
 
           <div className="flex flex-col gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <div>
-              {totalElements
-                ? `Showing ${pageStart}-${pageEnd} of ${totalElements}`
-                : "No products to show"}
+              {hasProductFilters
+                ? `${products.length} of ${pageProducts.length} products on this page match your filters`
+                : totalElements
+                  ? `Showing ${pageStart}-${pageEnd} of ${totalElements}`
+                  : "No products to show"}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -2597,7 +2693,7 @@ function ProductsPage() {
 
               {/* CUSTOMER SELL CODE */}
 
-              <div className="space-y-2">
+              <div className="space-y-2" hidden={customerAccount}>
                 <Label htmlFor="product-customer-sell-code">Customer Sell Code</Label>
 
                 {isSa || canChooseScopedCustomerSellCode ? (

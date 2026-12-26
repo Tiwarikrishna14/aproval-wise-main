@@ -5,9 +5,14 @@ import { canViewDashboardLevel } from "@/components/dashboard/dashboard-scope";
 import { Section } from "@/components/page-parts";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth-context";
+import { isCustomerAccountUser } from "@/lib/permissions";
 import type { DashboardResponse } from "@/services/dashboard-api.service";
 
 export function DashboardRankings({ dashboard }: { dashboard: DashboardResponse }) {
+  const { user } = useAuth();
+  const customerAccount =
+    user?.userType?.toUpperCase() === "CUSTOMER" || isCustomerAccountUser(user);
   const showTopCustomers = canViewDashboardLevel(dashboard, "branch");
 
   return (
@@ -38,54 +43,56 @@ export function DashboardRankings({ dashboard }: { dashboard: DashboardResponse 
           />
         </Section>
       </div>
-      <Section title="Highest-value Orders" description="Largest orders in the selected period">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3 text-left font-medium">Order</th>
-                <th className="px-5 py-3 text-left font-medium">Customer</th>
-                <th className="px-5 py-3 text-left font-medium">Created</th>
-                <th className="px-5 py-3 text-left font-medium">Status</th>
-                <th className="px-5 py-3 text-right font-medium">Value</th>
-                <th className="px-5 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {dashboard.topOrders.length ? (
-                dashboard.topOrders.map((order) => (
-                  <tr key={order.id} className="border-t hover:bg-surface/50">
-                    <td className="px-5 py-3 font-medium">{order.order_number}</td>
-                    <td className="px-5 py-3">{order.business_customer_name || "-"}</td>
-                    <td className="px-5 py-3 text-muted-foreground">
-                      {formatDate(order.created_at)}
-                    </td>
-                    <td className="px-5 py-3">
-                      <StatusBadge status={order.status} />
-                    </td>
-                    <td className="px-5 py-3 text-right font-medium">
-                      {formatMoney(order.total_amount)}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      <Button size="sm" variant="ghost" asChild>
-                        <Link to="/orders/$id" params={{ id: order.id }}>
-                          Details
-                        </Link>
-                      </Button>
+      {!customerAccount ? (
+        <Section title="Highest-value Orders" description="Largest orders in the selected period">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-surface text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-5 py-3 text-left font-medium">Order</th>
+                  <th className="px-5 py-3 text-left font-medium">Customer</th>
+                  <th className="px-5 py-3 text-left font-medium">Created</th>
+                  <th className="px-5 py-3 text-left font-medium">Status</th>
+                  <th className="px-5 py-3 text-right font-medium">Value</th>
+                  <th className="px-5 py-3" />
+                </tr>
+              </thead>
+              <tbody>
+                {dashboard.topOrders.length ? (
+                  dashboard.topOrders.map((order) => (
+                    <tr key={order.id} className="border-t hover:bg-surface/50">
+                      <td className="px-5 py-3 font-medium">{order.order_number}</td>
+                      <td className="px-5 py-3">{order.business_customer_name || "-"}</td>
+                      <td className="px-5 py-3 text-muted-foreground">
+                        {formatDate(order.created_at)}
+                      </td>
+                      <td className="px-5 py-3">
+                        <StatusBadge status={order.status} />
+                      </td>
+                      <td className="px-5 py-3 text-right font-medium">
+                        {formatMoney(order.total_amount)}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <Button size="sm" variant="ghost" asChild>
+                          <Link to="/orders/$id" params={{ id: order.id }}>
+                            Details
+                          </Link>
+                        </Button>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">
+                      No orders in this period.
                     </td>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">
-                    No orders in this period.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Section>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+      ) : null}
     </>
   );
 }

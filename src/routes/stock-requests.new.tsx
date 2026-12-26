@@ -13,15 +13,12 @@ export const Route = createFileRoute("/stock-requests/new")({
   component: NewRequest,
 });
 
-const PRIORITIES = ["Low", "Medium", "High"];
-
 function NewRequest() {
   const inventoryQuery = useInventory();
   const [form, setForm] = useState({
     sku: "",
     quantity: "",
     requiredDate: "",
-    priority: "Medium",
     deliveryBranch: "",
     reason: "",
     comments: "",
@@ -37,7 +34,6 @@ function NewRequest() {
         sku: "",
         quantity: "",
         requiredDate: "",
-        priority: "Medium",
         deliveryBranch: "",
         reason: "",
         comments: "",
@@ -49,7 +45,6 @@ function NewRequest() {
       productSku: form.sku,
       quantity: Number(form.quantity),
       requiredDate: form.requiredDate,
-      priority: form.priority,
       deliveryBranch: form.deliveryBranch,
       reason: form.reason,
       comments: form.comments,
@@ -131,18 +126,6 @@ function NewRequest() {
               value={form.requiredDate}
               onChange={(event) => setForm({ ...form, requiredDate: event.target.value })}
             />
-          </div>
-          <div>
-            <label className="text-xs font-medium text-muted-foreground">Priority</label>
-            <select
-              className="input"
-              value={form.priority}
-              onChange={(event) => setForm({ ...form, priority: event.target.value })}
-            >
-              {PRIORITIES.map((priority) => (
-                <option key={priority}>{priority}</option>
-              ))}
-            </select>
           </div>
           <div>
             <label className="text-xs font-medium text-muted-foreground">Delivery Branch</label>

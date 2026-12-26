@@ -111,7 +111,7 @@ function StockDetail() {
               <h4 className="text-sm font-semibold">Stock Movement</h4>
               {movement.length === 0 ? (
                 <div className="mt-3 text-sm text-muted-foreground">
-                  No stock movement returned  .
+                  No stock movement returned .
                 </div>
               ) : (
                 <div className="mt-4 grid h-56 grid-cols-10 items-end gap-2">
@@ -140,12 +140,11 @@ function StockDetail() {
                       <th className="px-5 py-3 text-right font-medium">Quantity</th>
                       <th className="px-5 py-3 text-left font-medium">Reference</th>
                       <th className="px-5 py-3 text-left font-medium">By</th>
-                      <th className="px-5 py-3 text-left font-medium">Notes</th>
                     </tr>
                   </thead>
                   <tbody>
                     {transactions.length === 0 ? (
-                      <TableMessageRow columns={6} message="No transactions returned  ." />
+                      <TableMessageRow columns={5} message="No transactions returned  ." />
                     ) : (
                       transactions.map((transaction, index) => (
                         <tr key={index} className="border-t border-border">
@@ -158,9 +157,6 @@ function StockDetail() {
                           </td>
                           <td className="px-5 py-3">{transaction.ref ?? "-"}</td>
                           <td className="px-5 py-3">{transaction.by ?? "-"}</td>
-                          <td className="px-5 py-3 text-muted-foreground">
-                            {transaction.notes ?? "-"}
-                          </td>
                         </tr>
                       ))
                     )}

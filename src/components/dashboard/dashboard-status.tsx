@@ -15,7 +15,6 @@ const statuses: DashboardOrderStatus[] = [
   "PENDING",
   "CONFIRMED",
   "DELIVERED",
-  "ABANDONED",
 ];
 
 const labels: Record<DashboardOrderStatus, string> = {
@@ -28,7 +27,6 @@ const labels: Record<DashboardOrderStatus, string> = {
   PENDING: "Supplier Pending",
   CONFIRMED: "Confirmed",
   DELIVERED: "Delivered",
-  ABANDONED: "Abandoned",
 };
 
 const colors: Record<DashboardOrderStatus, string> = {
@@ -41,7 +39,6 @@ const colors: Record<DashboardOrderStatus, string> = {
   PENDING: "#eab308",
   CONFIRMED: "#06b6d4",
   DELIVERED: "#10b981",
-  ABANDONED: "#64748b",
 };
 
 export function DashboardStatus({ dashboard }: { dashboard: DashboardResponse }) {
