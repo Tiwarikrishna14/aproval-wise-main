@@ -203,7 +203,7 @@ export function OrderForm({
       customers
         .map((customer) => ({
           id: customer.id,
-          code: customer.customerCode,
+          code: customer.no,
           name: customer.name,
         }))
         .filter((item) => item.code),
@@ -231,14 +231,14 @@ export function OrderForm({
   useEffect(() => {
     if (customerSellCode) return;
 
-    const assignedSellCode = assignedCustomerQuery.data?.customerCode;
+    const assignedSellCode = assignedCustomerQuery.data?.no;
     if (assignedSellCode) {
       setCustomerSellCode(assignedSellCode);
       return;
     }
 
     if (customerSellCodes.length === 1) setCustomerSellCode(customerSellCodes[0].code);
-  }, [assignedCustomerQuery.data?.customerCode, customerSellCode, customerSellCodes]);
+  }, [assignedCustomerQuery.data?.no, customerSellCode, customerSellCodes]);
 
   useEffect(() => {
     if (
@@ -629,8 +629,8 @@ export function OrderForm({
                 <div className="mb-3">
                   <div className="font-medium">Level {level.levelNumber}</div>
                   <div className="text-xs text-muted-foreground">
-                    Minimum required: {level.minimumApprovers} · Completion: {level.completionRule}{" "}
-                    · Roles:{" "}
+                    Minimum required: {level.minimumApprovers} Â· Completion: {level.completionRule}{" "}
+                    Â· Roles:{" "}
                     {level.eligibleRoles?.length ? level.eligibleRoles.join(", ") : "Any approver"}
                   </div>
                 </div>

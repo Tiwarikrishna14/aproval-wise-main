@@ -947,7 +947,7 @@ function ProductsPage() {
     .map((customer) => ({
       id: customer.id,
 
-      code: customer.customerCode ?? "",
+      code: customer.no ?? "",
 
       name: customer.name ?? "",
     }))

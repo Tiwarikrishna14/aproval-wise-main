@@ -29,6 +29,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  customerEditValues,
+  createCustomerSchema,
+  updateCustomerSchema,
+  emptyCustomerForm,
+  type CustomerForm,
+  type EditCustomerForm,
+} from "@/lib/customer-fields";
 import { useAuth } from "@/lib/auth-context";
 import {
   hasPermission,
@@ -50,45 +58,12 @@ import {
   type UpdateBusinessCustomerRequest,
 } from "@/services/admin-api.service";
 
-type CustomerForm = {
-  customerCode: string;
-  name: string;
-  city: string;
-  state: string;
-  address: string;
-  pincode: string;
-  email: string;
-  phone: string;
-};
 type CreateCustomerConflictResponse = {
   data?: { canReactivate?: boolean | null };
 };
 
-type EditCustomerForm = Omit<CustomerForm, "customerCode"> & {
-  status: BusinessCustomerResponse["status"];
-};
-
-const emptyForm: CustomerForm = {
-  customerCode: "",
-  name: "",
-  city: "",
-  state: "",
-  address: "",
-  pincode: "",
-  email: "",
-  phone: "",
-};
-
-const emptyEditForm: EditCustomerForm = {
-  name: "",
-  city: "",
-  state: "",
-  address: "",
-  pincode: "",
-  email: "",
-  phone: "",
-  status: "ACTIVE",
-};
+const emptyForm = emptyCustomerForm;
+const emptyEditForm = customerEditValues();
 
 const customerPageSizes = [10, 20, 50, 100];
 
@@ -130,7 +105,7 @@ function CustomersPage() {
   const canChooseCustomerBranch = !branchScopedUser;
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [form, setForm] = useState<CustomerForm>(emptyForm);
-  const [pincodeStatus, setPincodeStatus] = useState("");
+  const [postalCodeStatus, setPostalCodeStatus] = useState("");
   const [editingCustomer, setEditingCustomer] = useState<BusinessCustomerResponse | null>(null);
   const [editForm, setEditForm] = useState<EditCustomerForm>(emptyEditForm);
   const [deleteTarget, setDeleteTarget] = useState<BusinessCustomerResponse | null>(null);
@@ -140,14 +115,14 @@ function CustomersPage() {
   const [targetBranchId, setTargetBranchId] = useState("");
 
   useEffect(() => {
-    const pincode = form.pincode.replace(/\D/g, "");
-    if (pincode.length !== 6) {
-      setPincodeStatus("");
+    const pincode = form.postalCode.trim();
+    if (!/^\d{6}$/.test(pincode)) {
+      setPostalCodeStatus("");
       return;
     }
 
     const controller = new AbortController();
-    setPincodeStatus("Looking up location...");
+    setPostalCodeStatus("Looking up location...");
 
     fetch(`https://api.postalpincode.in/pincode/${pincode}`, { signal: controller.signal })
       .then(async (response) => {
@@ -160,7 +135,7 @@ function CustomersPage() {
       .then((result) => {
         const location = result[0]?.PostOffice?.[0];
         if (!location) {
-          setPincodeStatus("Location not found");
+          setPostalCodeStatus("Location not found");
           return;
         }
 
@@ -169,15 +144,15 @@ function CustomersPage() {
           city: location.District || location.Name || current.city,
           state: location.State || current.state,
         }));
-        setPincodeStatus("Location found");
+        setPostalCodeStatus("Location found");
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
-        setPincodeStatus("Could not find location; enter city and state manually");
+        setPostalCodeStatus("Could not find location; enter city and state manually");
       });
 
     return () => controller.abort();
-  }, [form.pincode]);
+  }, [form.postalCode]);
 
   const branchesQuery = useQuery({
     queryKey: ["admin", "customers", "branches", organizationId],
@@ -364,22 +339,13 @@ function CustomersPage() {
     mutationFn: () => {
       const customer = customers.find(
         (item) =>
-          item.status === "INACTIVE" &&
-          item.customerCode.toLowerCase() === form.customerCode.trim().toLowerCase(),
+          item.status === "INACTIVE" && item.no.toLowerCase() === form.no.trim().toLowerCase(),
       );
       if (!customer) {
         throw new Error("Inactive business customer could not be found. Refresh and try again.");
       }
-      return businessCustomersApi.update(customer.id, {
-        name: form.name.trim(),
-        city: form.city.trim() || undefined,
-        state: form.state.trim() || undefined,
-        address: form.address.trim() || undefined,
-        pincode: form.pincode.trim() || undefined,
-        email: form.email.trim() || undefined,
-        phone: form.phone.trim() || undefined,
-        status: "ACTIVE",
-      });
+      const body = updateCustomerSchema.parse({ ...form, status: "ACTIVE" });
+      return businessCustomersApi.update(customer.id, body);
     },
     onSuccess: async () => {
       setReactivateOpen(false);
@@ -408,7 +374,7 @@ function CustomersPage() {
   }
 
   function updateEditField(field: keyof CustomerForm | keyof EditCustomerForm, value: string) {
-    if (field === "customerCode") return;
+    if (field === "no") return;
     setEditForm((current) => ({ ...current, [field]: value }));
   }
 
@@ -444,16 +410,7 @@ function CustomersPage() {
   function openEditDialog(customer: BusinessCustomerResponse) {
     if (!canUpdate) return;
     setEditingCustomer(customer);
-    setEditForm({
-      name: customer.name ?? "",
-      city: customer.city ?? "",
-      state: customer.state ?? "",
-      address: customer.address ?? "",
-      pincode: customer.pincode ?? "",
-      email: customer.email ?? "",
-      phone: customer.phone ?? "",
-      status: customer.status ?? "ACTIVE",
-    });
+    setEditForm(customerEditValues(customer));
   }
 
   function closeEditDialog(open: boolean) {
@@ -477,35 +434,24 @@ function CustomersPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canCreate || !branchId) return;
-    createCustomer.mutate({
-      customerCode: form.customerCode.trim(),
-      name: form.name.trim(),
-      city: form.city.trim() || undefined,
-      state: form.state.trim() || undefined,
-      address: form.address.trim() || undefined,
-      pincode: form.pincode.trim() || undefined,
-      email: form.email.trim() || undefined,
-      phone: form.phone.trim() || undefined,
-    });
+    const result = createCustomerSchema.safeParse(form);
+    if (!result.success) {
+      toast.error(result.error.issues[0].message);
+      return;
+    }
+    createCustomer.mutate(result.data);
   }
 
   function submitEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canUpdate || !editingCustomer) return;
 
-    updateCustomer.mutate({
-      id: editingCustomer.id,
-      body: {
-        name: editForm.name.trim(),
-        city: editForm.city.trim() || undefined,
-        state: editForm.state.trim() || undefined,
-        address: editForm.address.trim() || undefined,
-        pincode: editForm.pincode.trim() || undefined,
-        email: editForm.email.trim() || undefined,
-        phone: editForm.phone.trim() || undefined,
-        status: editForm.status,
-      },
-    });
+    const result = updateCustomerSchema.safeParse(editForm);
+    if (!result.success) {
+      toast.error(result.error.issues[0].message);
+      return;
+    }
+    updateCustomer.mutate({ id: editingCustomer.id, body: result.data });
   }
 
   function confirmDelete() {
@@ -640,11 +586,11 @@ function CustomersPage() {
                 <tr>
                   {[
                     "Customer",
-                    "Code",
+                    "Customer No.",
                     "Managing Organization / Branch",
                     "Customer Location",
                     "Email",
-                    "Phone",
+                    "Phone No.",
                     "Status",
                     "Updated",
                     ...(canUpdate ? [""] : []),
@@ -666,6 +612,12 @@ function CustomersPage() {
                     <tr key={customer.id} className="border-t border-border hover:bg-surface/50">
                       <td className="break-words px-3 py-3 font-medium">
                         <div>{customer.name}</div>
+                        <div className="text-xs text-muted-foreground">
+                          Ops Rep: {customer.opsRep || "-"}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          Sales Code: {customer.salesCode || "-"}
+                        </div>
                         {canView ? (
                           <Button
                             type="button"
@@ -679,9 +631,7 @@ function CustomersPage() {
                           </Button>
                         ) : null}
                       </td>
-                      <td className="break-words px-3 py-3 text-muted-foreground">
-                        {customer.customerCode}
-                      </td>
+                      <td className="break-words px-3 py-3 text-muted-foreground">{customer.no}</td>
                       <td className="break-words px-3 py-3">
                         <div>
                           {organizationLabel(
@@ -697,16 +647,26 @@ function CustomersPage() {
                       <td className="break-words px-3 py-3">
                         <div>
                           {[customer.city, customer.state].filter(Boolean).join(", ") || "-"}
+                          {customer.stateCode ? (
+                            <div className="text-xs text-muted-foreground">
+                              State Code: {customer.stateCode}
+                            </div>
+                          ) : null}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {[customer.address, customer.pincode].filter(Boolean).join(" - ")}
+                          {[customer.address, customer.address2, customer.postalCode]
+                            .filter(Boolean)
+                            .join(" - ")}
                         </div>
                       </td>
                       <td className="break-all px-3 py-3 text-muted-foreground">
                         {customer.email || "-"}
                       </td>
                       <td className="break-words px-3 py-3 text-muted-foreground">
-                        {customer.phone || "-"}
+                        {customer.phoneNo || "-"}
+                        <div className="text-xs text-muted-foreground">
+                          Contact Person Phone No.: {customer.contactPersonPhoneNo || "-"}
+                        </div>
                       </td>
                       <td className="px-3 py-3">
                         <StatusBadge
@@ -873,7 +833,7 @@ function CustomersPage() {
             <CustomerFields
               form={form}
               updateField={updateField}
-              pincodeStatus={pincodeStatus}
+              postalCodeStatus={postalCodeStatus}
               includeCode
             />
             {createCustomer.isError ? <InlineError message={createCustomer.error.message} /> : null}
@@ -904,8 +864,8 @@ function CustomersPage() {
           </DialogHeader>
           <form className="space-y-4" onSubmit={submitEdit}>
             {editingCustomer ? (
-              <Field label="Customer Code" id="edit-customer-code">
-                <Input id="edit-customer-code" value={editingCustomer.customerCode} readOnly />
+              <Field label="Customer No." id="edit-customer-no">
+                <Input id="edit-customer-no" value={editingCustomer.no} readOnly />
               </Field>
             ) : null}
             <CustomerFields form={editForm} updateField={updateEditField} />
@@ -1053,22 +1013,22 @@ function CustomersPage() {
 function CustomerFields({
   form,
   updateField,
-  pincodeStatus,
+  postalCodeStatus,
   includeCode,
 }: {
   form: CustomerForm | EditCustomerForm;
   updateField: (field: keyof CustomerForm | keyof EditCustomerForm, value: string) => void;
-  pincodeStatus?: string;
+  postalCodeStatus?: string;
   includeCode?: boolean;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {includeCode ? (
-        <Field label="Customer Code" id="customer-code">
+        <Field label="Customer No." id="customer-no">
           <Input
-            id="customer-code"
-            value={(form as CustomerForm).customerCode}
-            onChange={(event) => updateField("customerCode", event.target.value)}
+            id="customer-no"
+            value={(form as CustomerForm).no}
+            onChange={(event) => updateField("no", event.target.value)}
             placeholder="CUST001"
             required
           />
@@ -1108,17 +1068,59 @@ function CustomerFields({
           placeholder="Address"
         />
       </Field>
-      <Field label="Pincode" id="customer-pincode">
+      <Field label="Address 2" id="customer-address2">
+        <Input
+          id="customer-address2"
+          value={form.address2}
+          onChange={(event) => updateField("address2", event.target.value)}
+          maxLength={500}
+          required
+        />
+      </Field>
+      <Field label="State Code" id="customer-stateCode">
+        <Input
+          id="customer-stateCode"
+          value={form.stateCode}
+          onChange={(event) => updateField("stateCode", event.target.value)}
+          maxLength={20}
+          required
+        />
+      </Field>
+      <Field label="Ops Rep" id="customer-opsRep">
+        <Input
+          id="customer-opsRep"
+          value={form.opsRep}
+          onChange={(event) => updateField("opsRep", event.target.value)}
+          maxLength={120}
+        />
+      </Field>
+      <Field label="Sales Code" id="customer-salesCode">
+        <Input
+          id="customer-salesCode"
+          value={form.salesCode}
+          onChange={(event) => updateField("salesCode", event.target.value)}
+          maxLength={64}
+        />
+      </Field>
+      <Field label="Contact Person Phone No." id="customer-contactPersonPhoneNo">
+        <Input
+          id="customer-contactPersonPhoneNo"
+          value={form.contactPersonPhoneNo}
+          onChange={(event) => updateField("contactPersonPhoneNo", event.target.value)}
+          maxLength={40}
+        />
+      </Field>
+      <Field label="Postal Code" id="customer-postal-code">
         <div className="space-y-1">
           <Input
-            id="customer-pincode"
-            inputMode="numeric"
-            maxLength={6}
-            value={form.pincode}
-            onChange={(event) => updateField("pincode", event.target.value.replace(/\D/g, ""))}
+            id="customer-postal-code"
+            value={form.postalCode}
+            onChange={(event) => updateField("postalCode", event.target.value)}
             placeholder="110001"
           />
-          {pincodeStatus ? <p className="text-xs text-muted-foreground">{pincodeStatus}</p> : null}
+          {postalCodeStatus ? (
+            <p className="text-xs text-muted-foreground">{postalCodeStatus}</p>
+          ) : null}
         </div>
       </Field>
       <Field label="Email" id="customer-email">
@@ -1129,11 +1131,11 @@ function CustomerFields({
           onChange={(event) => updateField("email", event.target.value)}
         />
       </Field>
-      <Field label="Phone" id="customer-phone">
+      <Field label="Phone No." id="customer-phoneNo">
         <Input
-          id="customer-phone"
-          value={form.phone}
-          onChange={(event) => updateField("phone", event.target.value)}
+          id="customer-phoneNo"
+          value={form.phoneNo}
+          onChange={(event) => updateField("phoneNo", event.target.value)}
         />
       </Field>
     </div>

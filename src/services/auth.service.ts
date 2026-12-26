@@ -161,9 +161,9 @@ function normalizeUser(user: BackendUser): AuthUser {
     stringValue(user.customerCode) ||
     stringValue(user.customerSellCode) ||
     stringValue(user.businessCustomerCode) ||
-    stringValue(businessCustomerRecord.customerCode) ||
+    stringValue(businessCustomerRecord.no) ||
     stringValue(businessCustomerRecord.customerSellCode) ||
-    stringValue(customerRecord.customerCode) ||
+    stringValue(customerRecord.no) ||
     stringValue(customerRecord.customerSellCode);
   const existingRole =
     user.role === "customer" ||
@@ -190,7 +190,7 @@ function normalizeUser(user: BackendUser): AuthUser {
       stringValue(user.businessCustomerName) || stringValue(businessCustomerRecord.name),
     businessCustomerCode:
       stringValue(user.businessCustomerCode) ||
-      stringValue(businessCustomerRecord.customerCode) ||
+      stringValue(businessCustomerRecord.no) ||
       customerCode,
     customerCode,
     customerSellCode: stringValue(user.customerSellCode) || customerCode,

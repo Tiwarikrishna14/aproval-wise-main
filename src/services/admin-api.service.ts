@@ -336,32 +336,42 @@ export type BusinessCustomerResponse = {
   id: string;
   organizationId?: string;
   branchId: string;
-  customerCode: string;
+  no: string;
   name: string;
-  city?: string;
-  state?: string;
-  address?: string;
-  pincode?: string;
-  email?: string;
-  phone?: string;
+  city?: string | null;
+  state?: string | null;
+  address?: string | null;
+  postalCode?: string | null;
+  email?: string | null;
+  phoneNo?: string | null;
+  address2?: string | null;
+  stateCode?: string | null;
+  opsRep?: string | null;
+  salesCode?: string | null;
+  contactPersonPhoneNo?: string | null;
   status: "ACTIVE" | "INACTIVE";
   createdAt?: string;
   updatedAt?: string;
 };
 
 export type CreateBusinessCustomerRequest = {
-  customerCode: string;
+  no: string;
   name: string;
   city?: string;
   state?: string;
   address?: string;
-  pincode?: string;
+  postalCode?: string;
   email?: string;
-  phone?: string;
+  phoneNo?: string;
+  address2: string;
+  stateCode: string;
+  opsRep?: string;
+  salesCode?: string;
+  contactPersonPhoneNo?: string;
 };
 
-export type UpdateBusinessCustomerRequest = Omit<CreateBusinessCustomerRequest, "customerCode"> & {
-  status?: BusinessCustomerResponse["status"];
+export type UpdateBusinessCustomerRequest = Required<Omit<CreateBusinessCustomerRequest, "no">> & {
+  status: BusinessCustomerResponse["status"];
 };
 
 export type TransferBusinessCustomerRequest = {

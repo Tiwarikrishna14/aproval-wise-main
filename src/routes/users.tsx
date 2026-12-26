@@ -845,7 +845,7 @@ function UsersPage() {
               {filterBusinessCustomers.map((customer) => (
                 <option key={customer.id} value={customer.id}>
                   {customer.name}
-                  {customer.customerCode ? ` (${customer.customerCode})` : ""}
+                  {customer.no ? ` (${customer.no})` : ""}
                 </option>
               ))}
             </select>
@@ -1182,7 +1182,7 @@ function UsersPage() {
                     <option value="">Select customer</option>
                     {businessCustomers.map((customer) => (
                       <option key={customer.id} value={customer.id}>
-                        {customer.name} ({customer.customerCode})
+                        {customer.name} ({customer.no})
                       </option>
                     ))}
                   </select>

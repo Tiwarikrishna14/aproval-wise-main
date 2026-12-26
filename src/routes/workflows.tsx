@@ -112,7 +112,7 @@ function WorkflowsPage() {
                     </option>
                     {customers.map((customer) => (
                       <option key={customer.id} value={customer.id}>
-                        {customer.name} ({customer.customerCode})
+                        {customer.name} ({customer.no})
                       </option>
                     ))}
                   </select>
